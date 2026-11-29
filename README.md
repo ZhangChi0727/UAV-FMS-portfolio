@@ -4,6 +4,8 @@
 
 **Start with the [illustrated technical note](edge_inference/docs/technical_note_uav_edge_offloading.md)** for the results, figures and limits. The [offloading specification](edge_inference/docs/offload_sim_spec.md) defines what a policy can observe and how bytes, latency and energy are counted.
 
+To audit the experiment without a GPU or dataset, open the [18 original run records and their SHA-256 manifest](edge_inference/logs/evidence/2026-11-24/README.md). They include the two interrupted training attempts, the completed run, export logs and the recorded environment.
+
 ## Results: four detector variants on CPU4
 
 | ONNX variant | Size (MB) | CPU4 mean (ms) | CPU4 P95 (ms) | Descriptive mAP@50 |
@@ -18,7 +20,7 @@ Pruned-FP32 had the lowest P95; Pruned-INT8 was the smallest. All four observed 
 **Measurement:** CPU4 is a four-thread **development-host** profile (20 warm-ups, 100 calls on one fixed validation image); the RTX 4060 CUDA profile supplies a remote-compute reference, not an onboard or cloud-service measurement.
 **Accuracy:** the 104 test images contain 864 annotated class-box rows. With `complete=false`, mAP is descriptive and relative to those annotations, not a measure of field reliability.
 
-**Offloading:** Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved **11.0%** of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (`alpha_roi=0.35`) raised savings to **68.8%**. No crop was encoded or scored. Network delay and energy are modeled, not measured.
+**Confidence-gated adaptive offloading (CGAO):** Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved **11.0%** of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (`alpha_roi=0.35`) raised savings to **68.8%**. No crop was encoded or scored. Network delay and energy are modeled, not measured.
 
 ## Two tracks, separate evidence
 
@@ -40,9 +42,11 @@ From the repository root, in Bash with Python 3.11 and the project dependencies 
 
 ```bash
 # C++17 compiler and Ninja required. Use the binding built for this Python.
-cmake --preset gnc-controller-debug -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
-cmake --build --preset gnc-controller-debug
-ctest --preset gnc-controller-debug --output-on-failure
+for preset in gnc-controller-debug gnc-controller-release; do
+  cmake --preset "$preset" -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')" || exit 1
+  cmake --build --preset "$preset" || exit 1
+  ctest --preset "$preset" --output-on-failure || exit 1
+done
 
 # Each pytest invocation runs in its own track, not at the repository root.
 (cd gnc_baseline/simulation && python -m pytest -q)

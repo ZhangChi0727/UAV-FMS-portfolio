@@ -9,6 +9,7 @@ padding:.45rem;border-bottom:1px solid #ccd5db}summary{cursor:pointer}section>de
 <h1>UAV FMS Portfolio</h1>
 <p><strong>What does compressing a bridge-defect detector buy, and when does transmitting the image cost more than running the detector locally?</strong> The EDGE track answers that question for one development host and a fixed set of CODEBRIM images. The independent GNC track provides a deterministic attitude-estimation and C++17 control baseline. Neither track makes a flight-performance claim.</p>
 <p><strong>Start with the <a href="edge_inference/docs/technical_note_uav_edge_offloading.md">illustrated technical note</a></strong> for the results, figures and limits. The <a href="edge_inference/docs/offload_sim_spec.md">offloading specification</a> defines what a policy can observe and how bytes, latency and energy are counted.</p>
+<p>To audit the experiment without a GPU or dataset, open the <a href="edge_inference/logs/evidence/2026-11-24/README.md">18 original run records and their SHA-256 manifest</a>. They include the two interrupted training attempts, the completed run, export logs and the recorded environment.</p>
 <h2>Results: four detector variants on CPU4</h2>
 <table>
 <thead>
@@ -54,7 +55,7 @@ padding:.45rem;border-bottom:1px solid #ccd5db}summary{cursor:pointer}section>de
 <p>Pruned-FP32 had the lowest P95; Pruned-INT8 was the smallest. All four observed variants are non-dominated when <strong>maximizing mAP@50 and minimizing P95 and ONNX size</strong> together. This is not a significance test or a universal ranking.</p>
 <p><strong>Measurement:</strong> CPU4 is a four-thread <strong>development-host</strong> profile (20 warm-ups, 100 calls on one fixed validation image); the RTX 4060 CUDA profile supplies a remote-compute reference, not an onboard or cloud-service measurement.
 <strong>Accuracy:</strong> the 104 test images contain 864 annotated class-box rows. With <code>complete=false</code>, mAP is descriptive and relative to those annotations, not a measure of field reliability.</p>
-<p><strong>Offloading:</strong> Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved <strong>11.0%</strong> of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (<code>alpha_roi=0.35</code>) raised savings to <strong>68.8%</strong>. No crop was encoded or scored. Network delay and energy are modeled, not measured.</p>
+<p><strong>Confidence-gated adaptive offloading (CGAO):</strong> Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved <strong>11.0%</strong> of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (<code>alpha_roi=0.35</code>) raised savings to <strong>68.8%</strong>. No crop was encoded or scored. Network delay and energy are modeled, not measured.</p>
 <h2>Two tracks, separate evidence</h2>
 <ul>
 <li><strong>GNC:</strong> simulation, attitude estimation and cascaded control share explicit message contracts: NED/body frames, SI units and scalar-first Hamilton quaternions. Estimator and controller inputs exclude truth except explicit initialization. Component acceptance is not closed-loop validation; historical integration material is retained at tag <code>pre-surgery-2026-11-22</code>.</li>
@@ -70,9 +71,11 @@ that actually combine tracks. Running both test suites does not require an integ
 <p>Track-local build verification: <strong>442 pytest cases passed</strong> (simulation 25, estimation 52, control 79, integration 165, EDGE 121). <strong>25/25 CTest entries passed in both Debug and Release</strong>, including four C++ mutation tests and the Python binding/adapter suite. The configurations repeat the same tests, and the binding suite overlaps the pytest count.</p>
 <p>From the repository root, in Bash with Python 3.11 and the project dependencies active:</p>
 <pre><code class="language-bash"># C++17 compiler and Ninja required. Use the binding built for this Python.
-cmake --preset gnc-controller-debug -DPython3_EXECUTABLE=&quot;$(python -c 'import sys; print(sys.executable)')&quot;
-cmake --build --preset gnc-controller-debug
-ctest --preset gnc-controller-debug --output-on-failure
+for preset in gnc-controller-debug gnc-controller-release; do
+  cmake --preset &quot;$preset&quot; -DPython3_EXECUTABLE=&quot;$(python -c 'import sys; print(sys.executable)')&quot; || exit 1
+  cmake --build --preset &quot;$preset&quot; || exit 1
+  ctest --preset &quot;$preset&quot; --output-on-failure || exit 1
+done
 
 # Each pytest invocation runs in its own track, not at the repository root.
 (cd gnc_baseline/simulation &amp;&amp; python -m pytest -q)
