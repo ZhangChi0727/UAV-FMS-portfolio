@@ -110,6 +110,20 @@ not an implemented ROI system. Accuracy claims about ROI require matching
 crop/encoding, coordinate restoration, predictions and timing traces; they
 cannot reuse full-frame accuracy as evidence of ROI accuracy.
 
+**Physical crops (EDG-REQ-0042, proposed)** use the same policy decision but a
+different payload. Pad the triggering boxes in original-image pixels, merge
+regions, and encode each resulting raster rectangle as a JPEG. The coordinates
+are half-open: `image_bgr[y1:y2, x1:x2]`. The frame's transmitted byte count is
+the sum of the JPEG lengths (zero for a locally accepted frame), not a fraction
+of its full-frame file size. Byte savings may be negative. A scaling factor
+alone must never select physical mode or make ROI accuracy available.
+
+The geometry defaults are 25% padding on each side, a 128-pixel minimum side
+(limited by the image), merge IoU 0.2 and JPEG quality 85. Shift crops inward
+at borders and round outward to integer bounds. Merge rectangles that meet
+the IoU threshold or share an edge segment, not those touching at one corner.
+Repeat in lexicographic order until no further merge is possible.
+
 ## 4. End-to-end latency model
 
 Bandwidth \(B>0\) is in decimal Mbps (\(10^6\) bits/s). The full-frame uplink
@@ -176,7 +190,7 @@ this is a partial dynamic-energy estimate, not total battery use or endurance.
 
 ## 6. Effective predictions, efficacy and sweep
 
-For each policy, select a single result set rather than merging detections:
+For the legacy full-frame policies, select a single result set rather than merging detections:
 
 \[
 \mathcal D_{\mathrm{sys},i}(\tau)=
@@ -248,6 +262,23 @@ inference or expose evaluator references to `decide`. Reject invalid parameters
 or trace joins with an explicit error identifying the field/frame. Unsupported
 or missing accuracy annotations produce an explicit unavailable accuracy result,
 not a fabricated score; latency-only runs must be labeled accordingly.
+
+The proposed `roi_mode="physical_crop"` is a separate trace contract, not a
+reinterpretation of cached Day 1–4 rows. Bind each crop to its frame ID, full
+image dimensions, integer rectangle, JPEG settings, byte length and payload
+hash. Only predictions and timings from running the detector on the **decoded
+transmitted JPEG** qualify; neither the uncompressed slice nor its full-frame
+cloud trace is a substitute. Remap crop-local boxes by their rectangle origin
+before fusion. The crop result owns detections whose centers are inside an
+offloaded rectangle; retain local detections outside. An empty crop prediction
+is a valid observation; a missing crop record is not.
+
+Retain crop count, per-crop timings and their measurement boundaries separately
+from modeled network latency and energy. Label the local CPU4 and RTX 4060
+compute profiles `development-host`. With CODEBRIM `complete=false`, only
+descriptive `annotation_relative` scores may be reported for the fused
+predictions; strict accuracy remains unavailable. Analytical
+`alpha_roi < 1.0` rows remain unscored even if full-frame predictions exist.
 
 Retain one per-frame output row per policy/grid point: frame ID, policy,
 parameters, decision, input and modeled transmitted bytes, timing sample IDs,
