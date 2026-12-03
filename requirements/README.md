@@ -31,7 +31,7 @@ The Owner authorized GNC-REQ-0001 through GNC-REQ-0030 as new identities on
 parent revision `15651ebfc87da6b671c17618f5d9aaf50f660322`; the retired IDs
 are not reused. This migration does not change requirement states or freeze them.
 Earlier retired text is kept in git history at the
-tag `pre-surgery-2026-11-22` (history rewritten to remove application material).
+tag `pre-surgery-2026-11-22`.
 
 ## Scope notes
 

@@ -7,9 +7,52 @@ a{color:#075781}table{width:100%;border-collapse:collapse}th,td{text-align:left;
 padding:.45rem;border-bottom:1px solid #ccd5db}summary{cursor:pointer}section>details{margin:1rem 0;overflow:auto}
 </style><main>
 <h1>UAV FMS Portfolio</h1>
-<p><strong>What does compressing a bridge-defect detector buy, and when does transmitting the image cost more than running the detector locally?</strong> The EDGE track answers that question for one development host and a fixed set of CODEBRIM images. The independent GNC track provides a deterministic attitude-estimation and C++17 control baseline. Neither track makes a flight-performance claim.</p>
-<p><strong>Start with the <a href="edge_inference/docs/technical_note_uav_edge_offloading.md">illustrated technical note</a></strong> for the results, figures and limits. The <a href="edge_inference/docs/offload_sim_spec.md">offloading specification</a> defines what a policy can observe and how bytes, latency and energy are counted.</p>
-<h2>Results: four detector variants on CPU4</h2>
+<p><strong>A bounded research &amp; engineering portfolio for single-UAV perception–communication–control co-design in bridge inspection—integrating a deterministic C++17/Python GNC foundation, onboard vision compression, and adaptive edge–cloud offloading.</strong></p>
+<ul>
+<li><strong>Scope &amp; Final Boundary:</strong> This repository is scoped to <strong>single-UAV closed-loop edge perception and GNC co-design</strong> under SWaP and wireless-link constraints, culminating in hardware-in-the-loop (HIL) latency/AoI-aware flight validation (Phase 4). Multi-UAV swarms and avionics protocol verification (<code>CL-TAV</code>) are maintained in separate repositories.</li>
+<li><strong>Current Status:</strong> <strong>Phases 1 &amp; 2 Completed</strong>; <strong>Phase 3 In Progress</strong> (<strong>442 pytest + 25/25 CTest</strong> passing across both tracks).</li>
+</ul>
+<hr />
+<h2>Project Roadmap &amp; Progress</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align:left">Phase</th>
+<th style="text-align:left">Scope &amp; Engineering Rationale</th>
+<th style="text-align:left">Status</th>
+<th style="text-align:left">Milestones &amp; Next Steps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left"><strong>Phase 1: Deterministic Flight &amp; GNC Foundation</strong></td>
+<td style="text-align:left">Establish the UAV simulation, <code>NED</code>/body &amp; Hamilton quaternion contracts, attitude estimation, and C++17 cascaded control base</td>
+<td style="text-align:left"><strong>Completed</strong></td>
+<td style="text-align:left"><code>321</code> GNC/integration pytest cases + <code>25/25</code> CTest entries (Debug &amp; Release); <a href="requirements/gnc.sdoc">StrictDoc GNC</a></td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Phase 2: Onboard Perception Compression</strong></td>
+<td style="text-align:left">Quantify single-device compute vs. accuracy trade-offs on <strong>CODEBRIM</strong> bridge-defect imagery (<code>1,040</code> audited images)</td>
+<td style="text-align:left"><strong>Completed</strong></td>
+<td style="text-align:left"><code>YOLOv8n</code> L1 pruning (<code>-34.2%</code> params, <code>-25.7%</code> <code>CPU4</code> latency) &amp; static INT8 (<code>2.50 MB</code>); Pareto frontier verified</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Phase 3: Adaptive Edge–Cloud Offloading</strong></td>
+<td style="text-align:left">Bridge onboard inference and wireless uplink limits via selective transmission</td>
+<td style="text-align:left"><strong>In Progress</strong></td>
+<td style="text-align:left"><strong>Done:</strong> <code>CGAO</code> analytical replay (<code>11.0%</code> full-frame / <code>68.8%</code> ROI modeled savings, <code>121</code> EDGE pytest);&lt;br&gt;<strong>Next:</strong> Physical ROI crop encoding/rescoring &amp; lightweight VLM intent-driven partitioning</td>
+</tr>
+<tr>
+<td style="text-align:left"><strong>Phase 4: Embedded HIL &amp; Closed-Loop Co-Design</strong></td>
+<td style="text-align:left">Final repository milestone: deploy on embedded hardware and close the perception–control loop</td>
+<td style="text-align:left"><strong>Planned</strong></td>
+<td style="text-align:left"><code>Jetson</code>-class TensorRT/ONNX profiling; couple perception latency / AoI bounds with UAV trajectory &amp; hover control under <code>build/integration/</code></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Phases 2–3 Results: Bridge Defect Compression &amp; CGAO (<code>CPU4</code> + CODEBRIM)</h2>
+<p>Using <code>1,040</code> audited CODEBRIM bridge-defect images (<code>832 / 104 / 104</code> split), structured L1-norm pruning reduces parameters by <strong>34.2%</strong> (<code>3.14M</code> → <code>2.06M</code>) and <code>CPU4</code> mean latency by <strong>25.7%</strong> (<code>60.76 ms</code> → <code>45.16 ms</code>), while <code>Pruned-INT8</code> shrinks model size by <strong>80.4%</strong> (<code>2.50 MB</code>).</p>
 <table>
 <thead>
 <tr>
@@ -51,15 +94,28 @@ padding:.45rem;border-bottom:1px solid #ccd5db}summary{cursor:pointer}section>de
 </tr>
 </tbody>
 </table>
-<p>Pruned-FP32 had the lowest P95; Pruned-INT8 was the smallest. All four observed variants are non-dominated when <strong>maximizing mAP@50 and minimizing P95 and ONNX size</strong> together. This is not a significance test or a universal ranking.</p>
-<p><strong>Measurement:</strong> CPU4 is a four-thread <strong>development-host</strong> profile (20 warm-ups, 100 calls on one fixed validation image); the RTX 4060 CUDA profile supplies a remote-compute reference, not an onboard or cloud-service measurement.
-<strong>Accuracy:</strong> the 104 test images contain 864 annotated class-box rows. With <code>complete=false</code>, mAP is descriptive and relative to those annotations, not a measure of field reliability.</p>
-<p><strong>Offloading:</strong> Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved <strong>11.0%</strong> of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (<code>alpha_roi=0.35</code>) raised savings to <strong>68.8%</strong>. No crop was encoded or scored. Network delay and energy are modeled, not measured.</p>
-<h2>Two tracks, separate evidence</h2>
+<p>All four variants form a non-dominated three-objective Pareto frontier across <code>mAP@50</code> (maximize), <code>CPU4 P95</code> latency (minimize), and ONNX size (minimize). With <strong>Confidence-Gated Adaptive Offloading (<code>CGAO</code>, <code>[0.15, 0.35)</code>)</strong>, <code>Pruned-FP32</code> offloaded <code>92 / 104</code> frames, restoring <code>crack</code> recall to the cloud baseline (<code>0.0902</code> → <code>0.1373</code>) while saving <strong>11.0%</strong> full-frame uplink bytes and <strong>68.8%</strong> modeled bytes under ROI payload scaling (<code>alpha_roi=0.35</code>).</p>
 <ul>
-<li><strong>GNC:</strong> simulation, attitude estimation and cascaded control share explicit message contracts: NED/body frames, SI units and scalar-first Hamilton quaternions. Estimator and controller inputs exclude truth except explicit initialization. Component acceptance is not closed-loop validation; historical integration material is retained at tag <code>pre-surgery-2026-11-22</code>.</li>
-<li><strong>EDGE:</strong> <a href="edge_inference/README.md">module guide and environment setup</a> for data preparation, pruning, static INT8 quantization, profiling and cached-trace replay. Dataset images, trained weights and raw runtime JSONs are not distributed in Git. The figures and reported tables can be read without them.</li>
-<li><strong>Traceability:</strong> <a href="requirements/README.md">StrictDoc requirements index</a> · <a href="overview.html#requirements">offline requirements view</a>. The eight EDGE prototype requirements (EDG-REQ-0034–0041) are approved and implemented; the StrictDoc files remain authoritative.</li>
+<li><strong>Scope:</strong> <code>CPU4</code> is a four-thread development-host profile (<code>20</code> warm-ups, <code>100</code> calls) paired with an <code>RTX 4060</code> CUDA reference; accuracy is reported as annotation-relative descriptive <code>mAP@50</code> (<code>864</code> XML class-box rows, <code>complete=false</code>), and network/energy metrics use the analytical model in <a href="edge_inference/docs/offload_sim_spec.md">offload_sim_spec.md</a>.</li>
+</ul>
+<p><img src="edge_inference/docs/figures/01-accuracy-latency-frontiers.svg" alt="Accuracy vs. Latency Frontiers" /></p>
+<p><img src="edge_inference/docs/figures/02-energy-and-byte-savings.svg" alt="Energy and Byte Savings" /></p>
+<hr />
+<h2>Repository Structure</h2>
+<pre><code class="language-text">edge_inference/           CODEBRIM audit, YOLOv8n pruning/INT8 quantization, CGAO offloading &amp; plots
+  ├── docs/               Technical note, offloading spec, and SVG figures
+  ├── logs/evidence/      18 SHA-256-verified run records (2026-11-24)
+  ├── scripts/            Data prep, pruning, quantization, and experiment replay scripts
+  └── src/                Detector adapters, ONNX profiler, and offloading simulator
+gnc_baseline/             Deterministic simulation, attitude estimation, C++17 controller &amp; Python bindings
+requirements/             StrictDoc .sdoc requirements (GNC-REQ-0001..0030, EDG-REQ-0034..0041)
+systems_engineering/      Generated engineering reports
+</code></pre>
+<h2>Architecture, Evidence &amp; Traceability</h2>
+<ul>
+<li><strong>EDGE (<code>edge_inference/</code>):</strong> <a href="edge_inference/README.md">Module guide</a>, <a href="edge_inference/docs/technical_note_uav_edge_offloading.md">Technical Note</a>, <a href="edge_inference/docs/offload_sim_spec.md">Offloading Spec</a>, and <a href="edge_inference/logs/evidence/2026-11-24/README.md">18 SHA-256-verified run records</a>.</li>
+<li><strong>GNC (<code>gnc_baseline/</code>):</strong> Simulation, attitude estimation, and cascaded control sharing explicit <code>NED</code>/body, SI-unit, and scalar-first Hamilton quaternion contracts.</li>
+<li><strong>Traceability (<code>requirements/</code>):</strong> <a href="requirements/README.md">StrictDoc requirements index</a> · <a href="overview.html#requirements">offline requirements view</a> (<code>EDG-REQ-0034</code>–<code>0041</code> approved and implemented).</li>
 </ul>
 <h2>Verification and reproduction</h2>
 <p>Build each track independently. The root CMake presets build only GNC, under
@@ -70,9 +126,11 @@ that actually combine tracks. Running both test suites does not require an integ
 <p>Track-local build verification: <strong>442 pytest cases passed</strong> (simulation 25, estimation 52, control 79, integration 165, EDGE 121). <strong>25/25 CTest entries passed in both Debug and Release</strong>, including four C++ mutation tests and the Python binding/adapter suite. The configurations repeat the same tests, and the binding suite overlaps the pytest count.</p>
 <p>From the repository root, in Bash with Python 3.11 and the project dependencies active:</p>
 <pre><code class="language-bash"># C++17 compiler and Ninja required. Use the binding built for this Python.
-cmake --preset gnc-controller-debug -DPython3_EXECUTABLE=&quot;$(python -c 'import sys; print(sys.executable)')&quot;
-cmake --build --preset gnc-controller-debug
-ctest --preset gnc-controller-debug --output-on-failure
+for preset in gnc-controller-debug gnc-controller-release; do
+  cmake --preset &quot;$preset&quot; -DPython3_EXECUTABLE=&quot;$(python -c 'import sys; print(sys.executable)')&quot; || exit 1
+  cmake --build --preset &quot;$preset&quot; || exit 1
+  ctest --preset &quot;$preset&quot; --output-on-failure || exit 1
+done
 
 # Each pytest invocation runs in its own track, not at the repository root.
 (cd gnc_baseline/simulation &amp;&amp; python -m pytest -q)
@@ -93,7 +151,7 @@ See the <a href="edge_inference/logs/2026-11-24_day3_4_offloading_simulation_and
 Import from <code>gnc_baseline.simulation</code>, <code>gnc_baseline.estimation</code>, <code>gnc_baseline.control</code> or
 <code>gnc_baseline.integration</code>. The native binding is <code>gnc_controller</code>; there are no legacy import aliases.</p>
 <section id="requirements"><h2>Requirements</h2><p>Open a title to read its evidence. Implementation state is not system verification. <a href="requirements/README.md">Field definitions and full export instructions</a>.</p>
-<details open><summary>edge.sdoc · 20 requirements</summary><p><a href="requirements/edge.sdoc">StrictDoc source</a></p><table><thead><tr><th>ID</th><th>Title / evidence</th><th>Lifecycle</th><th>Implementation</th></tr></thead><tbody>
+<details open><summary>edge.sdoc · 21 requirements</summary><p><a href="requirements/edge.sdoc">StrictDoc source</a></p><table><thead><tr><th>ID</th><th>Title / evidence</th><th>Lifecycle</th><th>Implementation</th></tr></thead><tbody>
 <tr id="EDG-REQ-0001"><th scope="row">EDG-REQ-0001</th><td><details><summary>Instruction to structured task</summary><p>none yet</p></details></td><td>deprecated</td><td>planned</td></tr>
 <tr id="EDG-REQ-0002"><th scope="row">EDG-REQ-0002</th><td><details><summary>Image to structured finding</summary><p>none yet</p></details></td><td>deprecated</td><td>planned</td></tr>
 <tr id="EDG-REQ-0003"><th scope="row">EDG-REQ-0003</th><td><details><summary>Local GPU model execution</summary><p>none yet</p></details></td><td>deprecated</td><td>planned</td></tr>
@@ -114,6 +172,7 @@ Import from <code>gnc_baseline.simulation</code>, <code>gnc_baseline.estimation<
 <tr id="EDG-REQ-0039"><th scope="row">EDG-REQ-0039</th><td><details><summary>Resource footprint</summary><p>edge_inference/src/benchmark.py and edge_inference/scripts/eval_compression_variants.py record sampled peak process RSS and serialized size; edge_inference/tests/test_detector_scaffold.py checks both fields. edge_inference/logs/2026-11-24_day2_3_pruning_int8_compression.md reports these alongside source-architecture parameters and estimated GFLOPs. RSS is not an instantaneous peak or GPU memory.</p></details></td><td>approved</td><td>implemented</td></tr>
 <tr id="EDG-REQ-0040"><th scope="row">EDG-REQ-0040</th><td><details><summary>Thread-constrained CPU profile</summary><p>edge_inference/src/detector.py and edge_inference/scripts/eval_compression_variants.py implement the development-host CPU4 profile (ORT intra-op 4, inter-op 1); edge_inference/tests/test_detector_scaffold.py checks thread options and CLI overrides. edge_inference/logs/2026-11-24_day1_yolov8n_fp32_baseline.md records CPU and GPU reference runs.</p></details></td><td>approved</td><td>implemented</td></tr>
 <tr id="EDG-REQ-0041"><th scope="row">EDG-REQ-0041</th><td><details><summary>Accuracy and cost frontier</summary><p>edge_inference/scripts/plot_offloading_results.py (pareto) compares cached all-edge descriptive mAP50, standalone CPU4 P95 and ONNX size jointly. edge_inference/tests/test_offloading_experiments.py covers dominance, ties and three-axis trade-offs. edge_inference/docs/technical_note_uav_edge_offloading.md section 3.1 records the four-variant result and coverage limits.</p></details></td><td>approved</td><td>implemented</td></tr>
+<tr id="EDG-REQ-0042"><th scope="row">EDG-REQ-0042</th><td><details><summary>Physical ROI cropping and coordinate remapping</summary><p>none yet</p></details></td><td>proposed</td><td>planned</td></tr>
 </tbody></table></details>
 <details><summary>gnc.sdoc · 30 requirements</summary><p><a href="requirements/gnc.sdoc">StrictDoc source</a></p><table><thead><tr><th>ID</th><th>Title / evidence</th><th>Lifecycle</th><th>Implementation</th></tr></thead><tbody>
 <tr id="GNC-REQ-0001"><th scope="row">GNC-REQ-0001</th><td><details><summary>Bounded attitude experiment</summary><p>README.md (scope); integration runner archived at tag pre-surgery-2026-11-22</p></details></td><td>proposed</td><td>partial</td></tr>

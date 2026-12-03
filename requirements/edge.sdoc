@@ -387,3 +387,19 @@ ACCEPTANCE: >>>
 Generate from traceable, comparable raw results and record configurations and missing metrics.
 <<<
 EVIDENCE: edge_inference/scripts/plot_offloading_results.py (pareto) compares cached all-edge descriptive mAP50, standalone CPU4 P95 and ONNX size jointly. edge_inference/tests/test_offloading_experiments.py covers dominance, ties and three-axis trade-offs. edge_inference/docs/technical_note_uav_edge_offloading.md section 3.1 records the four-variant result and coverage limits.
+
+[REQUIREMENT]
+UID: EDG-REQ-0042
+TITLE: Physical ROI cropping and coordinate remapping
+STATUS: proposed
+STATE: planned
+STATEMENT: >>>
+The offloading pipeline shall physically crop, pad, encode, and transmit candidate regions of interest (ROIs) triggered by an OffloadingPolicy, execute remote detection on the cropped payloads, and remap returned bounding boxes back to original full-frame pixel coordinates for traceable accuracy and latency evaluation.
+<<<
+RATIONALE: >>>
+Replaces analytical byte-scaling sensitivity (alpha_roi) with measured encoded payload sizes and crop-level detection accuracy.
+<<<
+ACCEPTANCE: >>>
+Unit tests verify boundary clamping, box merging, and exact inverse coordinate remapping; replay logs retain actual encoded JPEG bytes, crop counts, host identity, and annotation-relative accuracy on the admitted CODEBRIM test split.
+<<<
+EVIDENCE: none yet

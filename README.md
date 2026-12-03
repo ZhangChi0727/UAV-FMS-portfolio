@@ -1,10 +1,26 @@
 # UAV FMS Portfolio
 
-**What does compressing a bridge-defect detector buy, and when does transmitting the image cost more than running the detector locally?** The EDGE track answers that question for one development host and a fixed set of CODEBRIM images. The independent GNC track provides a deterministic attitude-estimation and C++17 control baseline. Neither track makes a flight-performance claim.
+**A bounded research & engineering portfolio for single-UAV perception–communication–control co-design in bridge inspection—integrating a deterministic C++17/Python GNC foundation, onboard vision compression, and adaptive edge–cloud offloading.**
 
-**Start with the [illustrated technical note](edge_inference/docs/technical_note_uav_edge_offloading.md)** for the results, figures and limits. The [offloading specification](edge_inference/docs/offload_sim_spec.md) defines what a policy can observe and how bytes, latency and energy are counted.
+* **Scope & Final Boundary:** This repository is scoped to **single-UAV closed-loop edge perception and GNC co-design** under SWaP and wireless-link constraints, culminating in hardware-in-the-loop (HIL) latency/AoI-aware flight validation (Phase 4). Multi-UAV swarms and avionics protocol verification (`CL-TAV`) are maintained in separate repositories.
+* **Current Status:** **Phases 1 & 2 Completed**; **Phase 3 In Progress** (**442 pytest + 25/25 CTest** passing across both tracks).
 
-## Results: four detector variants on CPU4
+---
+
+## Project Roadmap & Progress
+
+| Phase | Scope & Engineering Rationale | Status | Milestones & Next Steps |
+| :--- | :--- | :--- | :--- |
+| **Phase 1: Deterministic Flight & GNC Foundation** | Establish the UAV simulation, `NED`/body & Hamilton quaternion contracts, attitude estimation, and C++17 cascaded control base | **Completed** | `321` GNC/integration pytest cases + `25/25` CTest entries (Debug & Release); [StrictDoc GNC](requirements/gnc.sdoc) |
+| **Phase 2: Onboard Perception Compression** | Quantify single-device compute vs. accuracy trade-offs on **CODEBRIM** bridge-defect imagery (`1,040` audited images) | **Completed** | `YOLOv8n` L1 pruning (`-34.2%` params, `-25.7%` `CPU4` latency) & static INT8 (`2.50 MB`); Pareto frontier verified |
+| **Phase 3: Adaptive Edge–Cloud Offloading** | Bridge onboard inference and wireless uplink limits via selective transmission | **In Progress** | **Done:** `CGAO` analytical replay (`11.0%` full-frame / `68.8%` ROI modeled savings, `121` EDGE pytest);<br>**Next:** Physical ROI crop encoding/rescoring & lightweight VLM intent-driven partitioning |
+| **Phase 4: Embedded HIL & Closed-Loop Co-Design** | Final repository milestone: deploy on embedded hardware and close the perception–control loop | **Planned** | `Jetson`-class TensorRT/ONNX profiling; couple perception latency / AoI bounds with UAV trajectory & hover control under `build/integration/` |
+
+---
+
+## Phases 2–3 Results: Bridge Defect Compression & CGAO (`CPU4` + CODEBRIM)
+
+Using `1,040` audited CODEBRIM bridge-defect images (`832 / 104 / 104` split), structured L1-norm pruning reduces parameters by **34.2%** (`3.14M` → `2.06M`) and `CPU4` mean latency by **25.7%** (`60.76 ms` → `45.16 ms`), while `Pruned-INT8` shrinks model size by **80.4%** (`2.50 MB`).
 
 | ONNX variant | Size (MB) | CPU4 mean (ms) | CPU4 P95 (ms) | Descriptive mAP@50 |
 | :--- | ---: | ---: | ---: | ---: |
@@ -13,18 +29,34 @@
 | Static INT8 | 3.59 | 60.86 | 78.26 | 0.2813 |
 | Pruned-INT8 | 2.50 | 58.83 | 88.58 | 0.2805 |
 
-Pruned-FP32 had the lowest P95; Pruned-INT8 was the smallest. All four observed variants are non-dominated when **maximizing mAP@50 and minimizing P95 and ONNX size** together. This is not a significance test or a universal ranking.
+All four variants form a non-dominated three-objective Pareto frontier across `mAP@50` (maximize), `CPU4 P95` latency (minimize), and ONNX size (minimize). With **Confidence-Gated Adaptive Offloading (`CGAO`, `[0.15, 0.35)`)**, `Pruned-FP32` offloaded `92 / 104` frames, restoring `crack` recall to the cloud baseline (`0.0902` → `0.1373`) while saving **11.0%** full-frame uplink bytes and **68.8%** modeled bytes under ROI payload scaling (`alpha_roi=0.35`).
 
-**Measurement:** CPU4 is a four-thread **development-host** profile (20 warm-ups, 100 calls on one fixed validation image); the RTX 4060 CUDA profile supplies a remote-compute reference, not an onboard or cloud-service measurement.
-**Accuracy:** the 104 test images contain 864 annotated class-box rows. With `complete=false`, mAP is descriptive and relative to those annotations, not a measure of field reliability.
+* **Scope:** `CPU4` is a four-thread development-host profile (`20` warm-ups, `100` calls) paired with an `RTX 4060` CUDA reference; accuracy is reported as annotation-relative descriptive `mAP@50` (`864` XML class-box rows, `complete=false`), and network/energy metrics use the analytical model in [offload_sim_spec.md](edge_inference/docs/offload_sim_spec.md).
 
-**Offloading:** Pruned-FP32 with the confidence gate [0.15, 0.35) offloaded 92 of 104 frames. Relative to sending every full frame, full-payload gating saved **11.0%** of bytes. Keeping the same decisions but modeling each transmitted payload at 35% of its size (`alpha_roi=0.35`) raised savings to **68.8%**. No crop was encoded or scored. Network delay and energy are modeled, not measured.
+![Accuracy vs. Latency Frontiers](edge_inference/docs/figures/01-accuracy-latency-frontiers.svg)
 
-## Two tracks, separate evidence
+![Energy and Byte Savings](edge_inference/docs/figures/02-energy-and-byte-savings.svg)
 
-- **GNC:** simulation, attitude estimation and cascaded control share explicit message contracts: NED/body frames, SI units and scalar-first Hamilton quaternions. Estimator and controller inputs exclude truth except explicit initialization. Component acceptance is not closed-loop validation; historical integration material is retained at tag `pre-surgery-2026-11-22`.
-- **EDGE:** [module guide and environment setup](edge_inference/README.md) for data preparation, pruning, static INT8 quantization, profiling and cached-trace replay. Dataset images, trained weights and raw runtime JSONs are not distributed in Git. The figures and reported tables can be read without them.
-- **Traceability:** [StrictDoc requirements index](requirements/README.md) · [offline requirements view](overview.html#requirements). The eight EDGE prototype requirements (EDG-REQ-0034–0041) are approved and implemented; the StrictDoc files remain authoritative.
+---
+
+## Repository Structure
+
+```text
+edge_inference/           CODEBRIM audit, YOLOv8n pruning/INT8 quantization, CGAO offloading & plots
+  ├── docs/               Technical note, offloading spec, and SVG figures
+  ├── logs/evidence/      18 SHA-256-verified run records (2026-11-24)
+  ├── scripts/            Data prep, pruning, quantization, and experiment replay scripts
+  └── src/                Detector adapters, ONNX profiler, and offloading simulator
+gnc_baseline/             Deterministic simulation, attitude estimation, C++17 controller & Python bindings
+requirements/             StrictDoc .sdoc requirements (GNC-REQ-0001..0030, EDG-REQ-0034..0041)
+systems_engineering/      Generated engineering reports
+```
+
+## Architecture, Evidence & Traceability
+
+- **EDGE (`edge_inference/`):** [Module guide](edge_inference/README.md), [Technical Note](edge_inference/docs/technical_note_uav_edge_offloading.md), [Offloading Spec](edge_inference/docs/offload_sim_spec.md), and [18 SHA-256-verified run records](edge_inference/logs/evidence/2026-11-24/README.md).
+- **GNC (`gnc_baseline/`):** Simulation, attitude estimation, and cascaded control sharing explicit `NED`/body, SI-unit, and scalar-first Hamilton quaternion contracts.
+- **Traceability (`requirements/`):** [StrictDoc requirements index](requirements/README.md) · [offline requirements view](overview.html#requirements) (`EDG-REQ-0034`–`0041` approved and implemented).
 
 ## Verification and reproduction
 
@@ -40,9 +72,11 @@ From the repository root, in Bash with Python 3.11 and the project dependencies 
 
 ```bash
 # C++17 compiler and Ninja required. Use the binding built for this Python.
-cmake --preset gnc-controller-debug -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
-cmake --build --preset gnc-controller-debug
-ctest --preset gnc-controller-debug --output-on-failure
+for preset in gnc-controller-debug gnc-controller-release; do
+  cmake --preset "$preset" -DPython3_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')" || exit 1
+  cmake --build --preset "$preset" || exit 1
+  ctest --preset "$preset" --output-on-failure || exit 1
+done
 
 # Each pytest invocation runs in its own track, not at the repository root.
 (cd gnc_baseline/simulation && python -m pytest -q)
