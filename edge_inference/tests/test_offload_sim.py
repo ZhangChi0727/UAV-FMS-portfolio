@@ -43,7 +43,7 @@ def test_injected_strategy_only_sees_immutable_current_observations():
     assert [(c.frame_id, c.aoi_ms, c.uq_radius) for c in seen] == [
         (first.frame_id, 5., .2), (second.frame_id, None, None)]
     assert {f.name for f in fields(FrameContext)} == {
-        'frame_id','edge_detections','payload_bytes','edge_latency_ms','aoi_ms','uq_radius'}
+        'frame_id','edge_detections','payload_bytes','edge_latency_ms','aoi_ms','uq_radius','frame_risk_score'}
     with pytest.raises(FrozenInstanceError):
         seen[0].payload_bytes = 0
 

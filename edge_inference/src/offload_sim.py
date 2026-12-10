@@ -49,6 +49,7 @@ class ObservedFrameTrace(FrameTrace):
     """Optional observations available at decision time; absent from legacy traces."""
     aoi_ms: float | None = None
     uq_radius: float | None = None
+    frame_risk_score: float | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,7 @@ class FrameContext:
     edge_latency_ms: float
     aoi_ms: float | None = None
     uq_radius: float | None = None
+    frame_risk_score: float | None = None
 
     def __post_init__(self):
         # Legacy traces may use lists for both the detections and bbox coordinates.
@@ -71,6 +73,7 @@ class OffloadDecision:
     offload: bool
     roi_boxes: tuple[tuple[float, float, float, float], ...] = ()
     reason: str = ""
+    mode: Literal['local', 'roi', 'full_frame'] | None = None
 
 
 class OffloadingPolicy(Protocol):
@@ -284,6 +287,8 @@ def _validate(traces, config, strategy=None):
             for key in ('aoi_ms', 'uq_radius'):
                 if getattr(f, key) is not None:
                     _number(getattr(f, key), f'{f.frame_id}.{key}')
+            if f.frame_risk_score is not None:
+                _number(f.frame_risk_score, f'{f.frame_id}.frame_risk_score', high=1)
         frames[f.frame_id] = f
     # [TRACEABILITY] Spec/Req: offload_sim_spec §2; Literature Basis: latency-aware perception.
     # Vault-ID: lit-20261124-perception-control-latency; Analytical/Engineering Scope:
@@ -407,18 +412,26 @@ def simulate(traces: TraceInputs, config: SimulationConfig) -> SimulationResult:
     direct = isinstance(strategy, AllCloudPolicy)
     gated = isinstance(strategy, CGAOPolicy)
     rows, selected = [], {}
+    roi_proxy_used = False
     for fid in sorted(frames):
         f = frames[fid]
         edge, cloud = traces.edge_timings[fid], traces.cloud_timings[fid]
         edge_ms = 0.0 if direct else edge.total
         context = FrameContext(fid, () if direct else traces.edge_predictions[fid],
                                f.payload_bytes, edge_ms, getattr(f, 'aoi_ms', None),
-                               getattr(f, 'uq_radius', None))
+                               getattr(f, 'uq_radius', None), getattr(f, 'frame_risk_score', None))
         decision = strategy.decide(context)
         if not isinstance(decision, OffloadDecision) or type(decision.offload) is not bool:
             raise ValueError(f'{fid}.policy: expected OffloadDecision with boolean offload')
+        if (decision.mode not in (None, 'local', 'roi', 'full_frame')
+                or decision.mode is not None and decision.offload != (decision.mode != 'local')):
+            raise ValueError(f'{fid}.policy: mode conflicts with offload')
         offload = decision.offload
-        scale = config.alpha_roi if gated else 1.0
+        # Explicit full-frame decisions override CGAO inheritance and ROI byte proxies.
+        roi_proxy = decision.mode == 'roi' or (gated and decision.mode is None)
+        scale = config.alpha_roi if roi_proxy else 1.0
+        roi_proxy_used |= ((offload and decision.mode == 'roi')
+                           or (gated and decision.mode is None and config.alpha_roi != 1))
         sent = f.payload_bytes*scale if offload else 0.0
         # [TRACEABILITY] Spec/Req: offload_sim_spec §4–5; Literature Basis: resource and latency accounting.
         # Vault-ID: lit-20261124-uav-edge-resource-survey; Analytical/Engineering Scope:
@@ -450,7 +463,7 @@ def simulate(traces: TraceInputs, config: SimulationConfig) -> SimulationResult:
                    mean_energy_mj=math.fsum(r['energy_mj']/len(rows) for r in rows))
     accuracy = evaluate(selected, traces.references, config.evaluation)
     caveats = list(CAVEATS)
-    if gated and config.alpha_roi != 1:
+    if roi_proxy_used:
         accuracy = replace(accuracy, available=False, map50=None, map50_95=None,
                            per_class_recall=dict.fromkeys(config.evaluation.classes, None),
                            reason='ROI byte-scaling only; no matching ROI prediction/timing traces')
