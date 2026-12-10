@@ -304,4 +304,17 @@ Measured on the 104 admitted CODEBRIM test images (`864` XML annotation rows, `c
 | `All-Cloud (FP32 Full-Frame)` | `104 / 104` | `552,473,351` | `0.00%` | `0.2997` | `0.1465` | `0.1373` | — |
 | `Physical ROI CGAO(0.15, 0.35)` | `92 / 104` (`247` crops) | `74,586,553` | **`86.50%`** | **`0.1481`** | `0.0567` | `0.1176` | `450.80 / 1184.87` |
 
-- **Key baseline finding**: Physical JPEG cropping cuts uplink bytes by **`86.50%`** (exceeding the analytical `alpha_roi=0.35` estimate of `68.84%`), but descriptive `mAP@50` drops from `0.2982` to **`0.1481`** due to uncalibrated confidence gating, empty-detection-set misses (zero crops generated), and lost global context on cropped regions. This baseline directly motivates three-state conformal full-frame fallback (`EDG-REQ-0043+`).
+- **Key baseline finding**: Physical JPEG cropping cuts uplink bytes by **`86.50%`** (exceeding the analytical `alpha_roi=0.35` estimate of `68.84%`), but descriptive `mAP@50` drops from `0.2982` to **`0.1481`** due to uncalibrated confidence gating, empty-detection-set misses (zero crops generated), and lost global context on cropped regions. This baseline directly motivates three-state conformal full-frame fallback (`EDG-REQ-0043`).
+
+## 9. Three-state conformal fallback and PI-ACI runtime control (`EDG-REQ-0043`, `EDG-REQ-0044`)
+
+To address the Gate 2A empty-detection-set blind spot while preserving backward compatibility with existing binary policies:
+
+1. **Backward-compatible interface extensions (`src/offload_sim.py`)**:
+   - `FrameContext` adds optional `frame_risk_score: float | None = None` (default `None`; falls back to `uq_radius` if unset);
+   - `OffloadDecision` adds `mode: Literal["local", "roi", "full_frame"]` (defaulting from `offload` / `roi_boxes` for legacy policies);
+   - In `simulate()`, any decision with `mode == "full_frame"` is billed at full-frame payload bytes (`alpha_roi = 1.0`), ignoring ROI byte-scaling factors.
+2. **Conformal routing and causal PI-ACI (`src/conformal_policy.py`)**:
+   - `ConformalFallbackPolicy` combines log-odds temperature scaling (`calibrate_probability`) and positive-frame CRC threshold calibration (`calibrate_crc_threshold`) to route frames to `full_frame` (`risk >= q_hat`), `roi` (`1 - p_cal >= q_hat` on candidates surviving `tau_low`), or `local`;
+   - `PIACIController` updates the effective risk budget `alpha_eff` in `[0, 1]` using an integral state plus a causal sliding-window proportional term over revealed miscoverage indicators `err_t in {0, 1}` (no derivative term), compatible with frozen forward-only INT8 engines.
+3. **Verification scope**: Verified via pure-logic unit tests (`tests/test_conformal_policy.py`, `tests/test_offload_sim.py`) on development-host synthetic traces; not yet executed on CODEBRIM physical replay or Jetson-class embedded hardware.
