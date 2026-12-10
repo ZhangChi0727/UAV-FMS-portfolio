@@ -403,3 +403,35 @@ ACCEPTANCE: >>>
 Unit tests verify boundary clamping, box merging, and exact inverse coordinate remapping; replay logs retain actual encoded JPEG bytes, crop counts, host identity, and annotation-relative accuracy on the admitted CODEBRIM test split.
 <<<
 EVIDENCE: none yet
+
+[REQUIREMENT]
+UID: EDG-REQ-0043
+TITLE: Calibrated three-state conformal fallback routing
+STATUS: proposed
+STATE: implemented
+STATEMENT: >>>
+The offloading simulator shall support temperature-scaled probability calibration and positive-frame Conformal Risk Control (CRC) to route each frame across three states (local, roi, full_frame), using an observable frame-level risk score to trigger full-frame fallback on empty or high-risk detection sets and billing full_frame uploads at full payload bytes (alpha_roi = 1.0).
+<<<
+RATIONALE: >>>
+Eliminates the empty-detection-set blind spot observed in Gate 2A physical ROI replay (mAP@50 drop to 0.1481) while retaining bandwidth savings on low-risk frames.
+<<<
+ACCEPTANCE: >>>
+Unit tests verify temperature scaling monotonicity, finite-sample CRC threshold calibration on positive frames, three-state mode routing (local/roi/full_frame), and full-frame byte billing when mode is full_frame.
+<<<
+EVIDENCE: edge_inference/src/conformal_policy.py (calibrate_probability, calibrate_crc_threshold, ConformalFallbackPolicy) and edge_inference/src/offload_sim.py (FrameContext.frame_risk_score, OffloadDecision.mode); verified by edge_inference/tests/test_conformal_policy.py and edge_inference/tests/test_offload_sim.py on development-host synthetic traces (not yet executed on CODEBRIM physical replay or embedded Jetson hardware).
+
+[REQUIREMENT]
+UID: EDG-REQ-0044
+TITLE: Causal sliding-window PI-ACI runtime threshold control
+STATUS: proposed
+STATE: implemented
+STATEMENT: >>>
+For frozen-weight forward-only INT8 inference engines, the runtime controller shall update the effective conformal risk budget alpha_t online via a causal sliding-window Proportional-Integral controller (PI-ACI, explicitly excluding any derivative term on binary miscoverage indicators) to suppress pure-integral lag under step distribution drift.
+<<<
+RATIONALE: >>>
+Forward-only INT8 engines disallow online backpropagation (TTA); adding a causal proportional term over revealed miscoverage history cuts transient step-drift coverage dips without amplifying binary indicator noise.
+<<<
+ACCEPTANCE: >>>
+Unit tests verify strict causality (future labels cannot affect current alpha_eff), clipping bounds in [0, 1], absence of derivative noise amplification, and faster transient step-drift response relative to pure-integral ACI (kp = 0).
+<<<
+EVIDENCE: edge_inference/src/conformal_policy.py (PIACIController); verified by edge_inference/tests/test_conformal_policy.py on development-host synthetic streams (not yet executed on live UAV video or embedded Jetson hardware).
