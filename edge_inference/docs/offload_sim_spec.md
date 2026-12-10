@@ -4,7 +4,10 @@
 
 This document specifies the interface and analytical model implemented in
 [`src/offload_sim.py`](../src/offload_sim.py). The [Day 3–4 replay log](../logs/2026-11-24_day3_4_offloading_simulation_and_traceability.md)
-records the results obtained from cached CODEBRIM traces. This specification
+records the results obtained from cached CODEBRIM traces, and
+[`cgao_parameter_provenance_and_traceability.md`](cgao_parameter_provenance_and_traceability.md)
+consolidates default parameter provenance, `[TRACEABILITY]` code anchors, and
+project-specific methodological safeguards. This specification
 is not an additional requirements, verification or status authority:
 `requirements/*.sdoc` remains the sole systems-engineering source.
 
@@ -289,5 +292,16 @@ Summaries retain N, offload count, total bytes, \(\rho\), \(\eta_{\mathrm{bw}}\)
 latency mean/P95/P99, mean energy and evaluator outputs/limitations.
 
 Runtime benchmark/simulation JSON remains ignored under `edge_inference/docs/`;
-this Markdown design specification is tracked. Saving it does not authorize
-implementation, training or a new measurement campaign.
+this Markdown design specification is tracked.
+
+## 8. Gate 2A physical ROI baseline (`EDG-REQ-0042`, development-host)
+
+Measured on the 104 admitted CODEBRIM test images (`864` XML annotation rows, `complete=false`) using cached `Pruned-FP32` `CPU4` edge traces and decoded JPEG crop inference on an `RTX 4060` (`roi_mode="physical_crop"`, `CGAO(tau_low=0.15, tau=0.35)`, `pad_ratio=0.25`, `min_crop_size=128`, `merge_iou=0.20`, `jpeg_quality=85`, `fusion_iou=0.45`; full provenance in gitignored `roi-offload-codebrim-results.json`):
+
+| Policy / Mode | Offloaded Frames | Transmitted Bytes | Byte Saving vs. Full-Frame | Descriptive `mAP@50` | Descriptive `mAP@50:95` | `crack` Recall | 20 Mbps Mean / P95 (ms) |
+| :--- | :---: | ---: | :---: | :---: | :---: | :---: | :---: |
+| `All-Edge (Pruned-FP32)` | `0 / 104` | `0` | `100.00%` | `0.2982` | `0.1322` | `0.0902` | — |
+| `All-Cloud (FP32 Full-Frame)` | `104 / 104` | `552,473,351` | `0.00%` | `0.2997` | `0.1465` | `0.1373` | — |
+| `Physical ROI CGAO(0.15, 0.35)` | `92 / 104` (`247` crops) | `74,586,553` | **`86.50%`** | **`0.1481`** | `0.0567` | `0.1176` | `450.80 / 1184.87` |
+
+- **Key baseline finding**: Physical JPEG cropping cuts uplink bytes by **`86.50%`** (exceeding the analytical `alpha_roi=0.35` estimate of `68.84%`), but descriptive `mAP@50` drops from `0.2982` to **`0.1481`** due to uncalibrated confidence gating, empty-detection-set misses (zero crops generated), and lost global context on cropped regions. This baseline directly motivates three-state conformal full-frame fallback (`EDG-REQ-0043+`).
