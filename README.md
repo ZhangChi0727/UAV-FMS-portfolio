@@ -3,7 +3,7 @@
 **A bounded research & engineering portfolio for single-UAV perception–communication–control co-design in bridge inspection—integrating a deterministic C++17/Python GNC foundation, onboard vision compression, and adaptive edge–cloud offloading.**
 
 * **Scope & Final Boundary:** This repository is scoped to **single-UAV closed-loop edge perception and GNC co-design** under SWaP and wireless-link constraints, culminating in hardware-in-the-loop (HIL) latency/AoI-aware flight validation (Phase 4). Multi-UAV swarms and avionics protocol verification (`CL-TAV`) are maintained in separate repositories.
-* **Current Status:** **Phases 1 & 2 Completed**; **Phase 3 In Progress** (**442 pytest + 25/25 CTest** passing across both tracks).
+* **Current Status:** **Phases 1 & 2 Completed**; **Phase 3 In Progress** (**334 passed** in the development-host non-PyTorch logic regression baseline).
 
 ---
 
@@ -13,7 +13,7 @@
 | :--- | :--- | :--- | :--- |
 | **Phase 1: Deterministic Flight & GNC Foundation** | Establish the UAV simulation, `NED`/body & Hamilton quaternion contracts, attitude estimation, and C++17 cascaded control base | **Completed** | `321` GNC/integration pytest cases + `25/25` CTest entries (Debug & Release); [StrictDoc GNC](requirements/gnc.sdoc) |
 | **Phase 2: Onboard Perception Compression** | Quantify single-device compute vs. accuracy trade-offs on **CODEBRIM** bridge-defect imagery (`1,040` audited images) | **Completed** | `YOLOv8n` L1 pruning (`-34.2%` params, `-25.7%` `CPU4` latency) & static INT8 (`2.50 MB`); Pareto frontier verified |
-| **Phase 3: Adaptive Edge–Cloud Offloading** | Bridge onboard inference and wireless uplink limits via selective transmission | **In Progress** | **Done:** `CGAO` analytical replay (`11.0%` full-frame / `68.8%` ROI modeled savings, `121` EDGE pytest);<br>**Next:** Physical ROI crop encoding/rescoring & lightweight VLM intent-driven partitioning |
+| **Phase 3: Adaptive Edge–Cloud Offloading** | Bridge onboard inference and wireless uplink limits via selective transmission | **In Progress** | **Done:** `CGAO` analytical replay (`11.0%` full-frame / `68.8%` ROI modeled savings), physical ROI replay, and development-host synthetic conformal/PI-ACI and STL/CUSUM verification (`92` logic tests);<br>**Next:** Physical replay of conformal fallback and lightweight VLM intent-driven partitioning |
 | **Phase 4: Embedded HIL & Closed-Loop Co-Design** | Final repository milestone: deploy on embedded hardware and close the perception–control loop | **Planned** | `Jetson`-class TensorRT/ONNX profiling; couple perception latency / AoI bounds with UAV trajectory & hover control under `build/integration/` |
 
 ---
@@ -48,15 +48,17 @@ edge_inference/           CODEBRIM audit, YOLOv8n pruning/INT8 quantization, CGA
   ├── scripts/            Data prep, pruning, quantization, and experiment replay scripts
   └── src/                Detector adapters, ONNX profiler, and offloading simulator
 gnc_baseline/             Deterministic simulation, attitude estimation, C++17 controller & Python bindings
-requirements/             StrictDoc .sdoc requirements (GNC-REQ-0001..0030, EDG-REQ-0034..0041)
+requirements/             StrictDoc .sdoc requirements (GNC-REQ-0001..0030, EDG-REQ-0034..0046)
 systems_engineering/      Generated engineering reports
 ```
 
 ## Architecture, Evidence & Traceability
 
 - **EDGE (`edge_inference/`):** [Module guide](edge_inference/README.md), [Technical Note](edge_inference/docs/technical_note_uav_edge_offloading.md), [Offloading Spec](edge_inference/docs/offload_sim_spec.md), and [18 SHA-256-verified run records](edge_inference/logs/evidence/2026-11-24/README.md).
+- [conformal_policy.py](edge_inference/src/conformal_policy.py): temperature scaling, CRC three-state full-frame fallback, and causal sliding-window PI-ACI (`EDG-REQ-0043–0044`); development-host pure-logic and synthetic-trace verification.
+- [runtime_monitor.py](edge_inference/src/runtime_monitor.py): STL robustness/bounded recovery and Gaussian/Bernoulli CUSUM drift detection (`EDG-REQ-0045–0046`); development-host offline/synthetic-trace verification.
 - **GNC (`gnc_baseline/`):** Simulation, attitude estimation, and cascaded control sharing explicit `NED`/body, SI-unit, and scalar-first Hamilton quaternion contracts.
-- **Traceability (`requirements/`):** [StrictDoc requirements index](requirements/README.md) · [offline requirements view](overview.html#requirements) (`EDG-REQ-0034`–`0041` approved and implemented).
+- **Traceability (`requirements/`):** [StrictDoc requirements index](requirements/README.md) · [offline requirements view](overview.html#requirements) (`EDG-REQ-0034`–`0046`; lifecycle and implementation states listed individually).
 
 ## Verification and reproduction
 
@@ -66,7 +68,7 @@ Build each track independently. The root CMake presets build only GNC, under
 Reserve root `build/integration/<experiment>/<run-id>/` for future experiments
 that actually combine tracks. Running both test suites does not require an integration build.
 
-Track-local build verification: **442 pytest cases passed** (simulation 25, estimation 52, control 79, integration 165, EDGE 121). **25/25 CTest entries passed in both Debug and Release**, including four C++ mutation tests and the Python binding/adapter suite. The configurations repeat the same tests, and the binding suite overlaps the pytest count.
+Current non-PyTorch logic regression: **334 passed** (GNC simulation/estimation/integration 242 + EDGE offloading/physical-replay/conformal/runtime-monitor 92), on the development host. Historical full build verification: **442 pytest cases passed** (simulation 25, estimation 52, control 79, integration 165, EDGE 121) and **25/25 CTest entries passed in both Debug and Release**, including four C++ mutation tests and the Python binding/adapter suite. The configurations repeat the same tests, and the binding suite overlaps the pytest count.
 
 From the repository root, in Bash with Python 3.11 and the project dependencies active:
 
