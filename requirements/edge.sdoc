@@ -435,3 +435,35 @@ ACCEPTANCE: >>>
 Unit tests verify strict causality (future labels cannot affect current alpha_eff), clipping bounds in [0, 1], absence of derivative noise amplification, and faster transient step-drift response relative to pure-integral ACI (kp = 0).
 <<<
 EVIDENCE: edge_inference/src/conformal_policy.py (PIACIController); verified by edge_inference/tests/test_conformal_policy.py on development-host synthetic streams (not yet executed on live UAV video or embedded Jetson hardware).
+
+[REQUIREMENT]
+UID: EDG-REQ-0045
+TITLE: Runtime STL robustness and bounded recovery monitoring
+STATUS: proposed
+STATE: implemented
+STATEMENT: >>>
+The monitoring module shall compute quantitative Signal Temporal Logic (STL) robustness for global upper-bound satisfaction G(x_t <= limit) and bounded recovery G(x_t > limit -> F_[0, H](x <= limit)) over finite latency or residual traces without mutating simulator records.
+<<<
+RATIONALE: >>>
+Bridges Topic 00 formal runtime verification into the EDGE offloading pipeline so deadline violations and recovery margins are quantified rather than reduced to binary pass/fail counts.
+<<<
+ACCEPTANCE: >>>
+Unit tests verify exact positive/zero/negative STL margins, conservative finite-horizon tail truncation without assuming unobserved recovery, input validation, and non-destructive integration with offload_sim rows.
+<<<
+EVIDENCE: edge_inference/src/runtime_monitor.py (stl_always_upper, stl_bounded_recovery, monitor_simulation_rows); verified by edge_inference/tests/test_runtime_monitor.py on development-host offline and synthetic traces (not yet wired to live avionics buses or gnc_baseline closed-loop control).
+
+[REQUIREMENT]
+UID: EDG-REQ-0046
+TITLE: Runtime Gaussian and Bernoulli CUSUM drift monitoring
+STATUS: proposed
+STATE: implemented
+STATEMENT: >>>
+The monitoring module shall maintain online one-sided GaussianCUSUM for continuous latency/residual streams and log-likelihood-ratio BernoulliCUSUM for binary miscoverage/offload indicator streams, reporting the zero-based first alarm step index.
+<<<
+RATIONALE: >>>
+Detects gradual latency creep and sustained offload/miscoverage rate shifts early before hard safety deadlines are repeatedly breached.
+<<<
+ACCEPTANCE: >>>
+Unit tests verify nominal zero-drift behavior, exact LLR increments, state reset, alarm triggering under mean/rate shifts, and optional detector execution inside monitor_simulation_rows.
+<<<
+EVIDENCE: edge_inference/src/runtime_monitor.py (GaussianCUSUM, BernoulliCUSUM, monitor_simulation_rows); verified by edge_inference/tests/test_runtime_monitor.py on development-host offline and synthetic traces (not yet wired to live avionics buses or gnc_baseline closed-loop control).

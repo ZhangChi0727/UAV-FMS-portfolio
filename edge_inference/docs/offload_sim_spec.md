@@ -318,3 +318,12 @@ To address the Gate 2A empty-detection-set blind spot while preserving backward 
    - `ConformalFallbackPolicy` combines log-odds temperature scaling (`calibrate_probability`) and positive-frame CRC threshold calibration (`calibrate_crc_threshold`) to route frames to `full_frame` (`risk >= q_hat`), `roi` (`1 - p_cal >= q_hat` on candidates surviving `tau_low`), or `local`;
    - `PIACIController` updates the effective risk budget `alpha_eff` in `[0, 1]` using an integral state plus a causal sliding-window proportional term over revealed miscoverage indicators `err_t in {0, 1}` (no derivative term), compatible with frozen forward-only INT8 engines.
 3. **Verification scope**: Verified via pure-logic unit tests (`tests/test_conformal_policy.py`, `tests/test_offload_sim.py`) on development-host synthetic traces; not yet executed on CODEBRIM physical replay or Jetson-class embedded hardware.
+
+## 10. Runtime STL and dual-CUSUM monitoring (`EDG-REQ-0045`, `EDG-REQ-0046`)
+
+[`src/runtime_monitor.py`](../src/runtime_monitor.py) attaches non-destructive Topic 00 V&V monitors directly to simulator output rows without altering replay decisions:
+
+1. **Quantitative STL robustness (`stl_always_upper`, `stl_bounded_recovery`)**: Evaluates global upper-bound margin $\min_t(\text{limit} - x_t)$ and bounded recovery margin over horizon $H$ with conservative finite-trace tail truncation (never assuming unobserved future recovery).
+2. **Online drift detectors (`GaussianCUSUM`, `BernoulliCUSUM`)**: Tracks standardized one-sided shift on continuous latency/residual streams and exact log-likelihood-ratio shift on binary miscoverage/offload indicator streams (`0 < p0 < p1 < 1`), advancing stateful detectors across calls unless explicitly reset.
+3. **Simulator bridge (`monitor_simulation_rows`)**: Consumes `SimulationResult.rows` (`e2e_ms`, `offload`) and returns `stl_latency_robustness`, `stl_recovery_robustness`, `latency_violated`, `latency_alarm_step`, and `offload_alarm_step` (0-based first alarm index or `None`).
+4. **Verification scope**: Verified on development-host offline and synthetic traces (`tests/test_runtime_monitor.py`); not yet integrated with onboard avionics buses or `gnc_baseline` closed-loop flight control.
